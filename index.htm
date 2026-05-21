@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<title>GTA Vice City Mini v2</title>
+<style>
+    body { margin:0; background:#000; font-family:Arial; text-align:center; color:white; overflow:hidden; }
+    canvas { border:3px solid #ff00ff; image-rendering:pixelated; }
+    h1 { color:#ffd700; margin:10px; }
+</style>
+</head>
+<body>
+<h1>🚔 GTA Vice City Mini v2</h1>
+<canvas id="game" width="800" height="600"></canvas>
+<p>↑↓←→ = Drive | S = Shoot | Space = Brake | R = Restart</p>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let car = { x:400, y:500, angle:-90, speed:0, maxSpeed:9, accel:0.35, health:100 };
+let keys = {};
+let score = 0;
+let wantedLevel = 0;
+let gameOver = false;
+let bullets = [];
+
+let police = [
+    {x:150, y:100, angle:90, speed:4, color:'#ff0000'},
+    {x:650, y:150, angle:120, speed:4.2, color:'#ff0000'}
+];
+
+let peds = [];
+for(let i=0; i<8; i++){
+    peds.push({x:Math.random()*700+50, y:Math.random()*500+50, speed:1.2});
+}
+
+window.addEventListener('keydown', e => keys[e.key] = true);
+window.addEventListener('keyup', e => keys[e.key] = false);
+
+function drawRoad() {
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#333';
+    ctx.fillRect(180, 0, 440, canvas.height);
+    
+    ctx.strokeStyle = '#ff0';
+    ctx.lineWidth = 6;
+    for(let i = -100; i < 800; i += 70) {
+        let offset = (Date.now()/8 % 70);
+        ctx.beginPath();
+        ctx.moveTo(300, i + offset);
+        ctx.lineTo(300, i + 35 + offset);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(500, i + offset);
+        ctx.lineTo(500, i + 35 + offset);
+        ctx.stroke();
+    }
+}
+
+function drawCar(x, y, angle, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle * Math.PI / 180);
+    ctx.fillStyle = color;
+    ctx.fillRect(-22, -13, 44, 26);
+    ctx.fillStyle = '#00ffff';
+    ctx.fillRect(-12, -9, 18, 18);
+    ctx.fillStyle = '#ffff00';
+    ctx.fillRect(15, -10, 7, 7);
+    ctx.fillRect(15, 3, 7, 7);
+    ctx.restore();
+}
+
+function update() {
+    if (gameOver) return;
+    
+    if (keys['ArrowUp']) car.speed = Math.min(car.speed + car.accel, car.maxSpeed);
+    else if (keys['ArrowDown']) car.speed = Math.max(car.speed - car.accel*2, -4);
+    else car.speed *= 0.94;
+    
+    if (keys['ArrowLeft']) car.angle -= 4.5 * (Math.abs(car.speed)/6 + 0.6);
+    if (keys['ArrowRight']) car.angle += 4.5 * (Math.abs(car.speed)/6 + 0.6);
+    
+    if (keys[' ']) car.speed *= 0.82;
+    
+    car.x += Math.cos(car.angle * Math.PI / 180) * car.speed;
+    car.y += Math.sin(car.angle * Math.PI / 180) * car.speed;
+    
+    car.x = Math.max(40, Math.min(760, car.x));
+    car.y = Math.max(40, Math.min(560, car.y));
+    
+    score += Math.abs(car.speed) * 0.15;
+    
+    if (keys['s'] || keys['S']) {
+        if (!keys.shotCooldown) {
+            bullets.push({x: car.x + Math.cos(car.angle * Math.PI / 180)*25, y: car.y + Math.sin(car.angle * Math.PI / 180)*25, angle: car.angle, speed: 15});
+            keys.shotCooldown = true;
+            setTimeout(() => keys.shotCooldown = false, 250);
+        }
+    }
+    
+    for(let i=bullets.length-1; i>=0; i--){
+        let b = bullets[i];
+        b.x += Math.cos(b.angle * Math.PI / 180) * b.speed;
+        b.y += Math.sin(b.angle * Math.PI / 180) * b.speed;
+        if (b.x < 0 || b.x > 800 || b.y < 0 || b.y > 600) bullets.splice(i,1);
+    }
+    
+    police.forEach(p => {
+        let dx = car.x - p.x;
+        let dy = car.y - p.y;
+        let target = Math.atan2(dy, dx) * 180 / Math.PI;
+        p.angle += (target - p.angle) * 0.08;
+        p.x += Math.cos(p.angle * Math.PI / 180) * p.speed;
+        p.y += Math.sin(p.angle * Math.PI / 180) * p.speed;
+        
+        if (Math.hypot(car.x - p.x, car.y - p.y) < 35) {
+            car.health -= 1.5;
+            car.speed = -car.speed * 0.7;
+            if (car.health <= 0) gameOver = true;
+        }
+    });
+    
+    peds.forEach(p => {
+        p.y += p.speed;
+        if (p.y > 620) p.y = -20;
+    });
+}
+
+function draw() {
+    drawRoad();
+    peds.forEach(p => { ctx.fillStyle = '#00ff88'; ctx.fillRect(p.x, p.y, 12, 18); });
+    ctx.fillStyle = '#ffff00';
+    bullets.forEach(b => ctx.fillRect(b.x-3, b.y-3, 6, 6));
+    police.forEach(p => drawCar(p.x, p.y, p.angle, p.color));
+    drawCar(car.x, car.y, car.angle, '#ff00aa');
+    
+    ctx.fillStyle = 'white';
+    ctx.font = '22px Arial';
+    ctx.fillText('Score: ' + Math.floor(score), 20, 40);
+    ctx.fillText('Health: ' + Math.floor(car.health), 20, 70);
+    ctx.fillText('Wanted: ★★★', 20, 100);
+    
+    if (gameOver) {
+        ctx.fillStyle = 'rgba(0,0,0,0.85)';
+        ctx.fillRect(0,0,800,600);
+        ctx.fillStyle = '#ff0000';
+        ctx.font = '50px Arial';
+        ctx.fillText('BUSTED!', 240, 280);
+        ctx.fillStyle = 'white';
+        ctx.font = '24px Arial';
+        ctx.fillText('Final Score: ' + Math.floor(score), 280, 340);
+    }
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+document.addEventListener('keydown', e => {
+    if ((e.key === 'r' || e.key === 'R') && gameOver) location.reload();
+});
+
+gameLoop();
+</script>
+</body>
+</html>
